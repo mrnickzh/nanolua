@@ -44,11 +44,17 @@ typedef double nl_LuaNumber_t;
 typedef struct {
     int m_type; // LUA_TNIL, LUA_TBOOLEAN, LUA_TNUMBER, LUA_TSTRING
     union {
-        int b;             // boolean
-        nl_LuaNumber_t num;    // number (double)
-        nl_String_t str;     // string (or pointer to GC string)
+        int b;
+        nl_LuaNumber_t num;
+        nl_String_t str;
     } m_val;
 } nl_LuaValue_t;
+
+typedef struct {
+    nl_String_t m_name;
+    nl_Integer_t m_startpc;
+	nl_Integer_t m_endpc;
+} nl_LuaLocalVar_t;
 
 /* LUA VM */
 
@@ -74,7 +80,11 @@ typedef struct {
 	char m_stack_s;
 	nl_List_t m_inst;
 	nl_List_t m_const;
-	nl_List_t m_pfn;
+	nl_List_t m_funcs;
+	
+	nl_List_t m_lines;
+	nl_List_t m_locals;
+	nl_List_t m_upvals;
 } nl_LuaFuncBlock_t;
 
 /* LUA VM FUNCTIONS */
@@ -237,6 +247,49 @@ nl_LuaFuncBlock_t nl_parsefunc(nl_Bytestream_t *stream) {
 		}
 	}
 	
+	/* function list */
+	nl_bs_parse(stream, &listlen, sizeof(int));
+	funcblock.m_funcs = nl_list_new(NULL, listlen, sizeof(nl_LuaFuncBlock_t));
+	for (int i = 0; i < listlen; i++) {
+		nl_LuaFuncBlock_t subfunc = nl_parsefunc(stream);
+		nl_list_set(&(funcblock.m_funcs), i, &subfunc);
+	}
+	
+	/* lines list */
+	nl_bs_parse(stream, &listlen, sizeof(int));
+	listptr = nl_bs_rawptr(stream, listlen * sizeof(int));
+	funcblock.m_lines = nl_list_new((void*)listptr, listlen, sizeof(nl_Integer_t));
+	
+	/* local list */
+	nl_bs_parse(stream, &listlen, sizeof(int));
+	funcblock.m_locals = nl_list_new(NULL, listlen, sizeof(nl_LuaLocalVar_t));
+	for (int i = 0; i < listlen; i++) {
+		int strlen;
+		void *strptr;
+		nl_bs_parse(stream, &strlen, sizeof(int));
+		strptr = nl_bs_rawptr(stream, strlen);
+		nl_String_t str = nl_str_new((char*)strptr, strlen);
+		
+		nl_LuaLocalVar_t locvar;
+		locvar.m_name = str;
+		nl_bs_parse(stream, &locvar.m_startpc, sizeof(int));
+		nl_bs_parse(stream, &locvar.m_endpc, sizeof(int));
+		nl_list_set(&(funcblock.m_locals), i, &locvar);
+	}
+	
+	/* upvalue list */
+	nl_bs_parse(stream, &listlen, sizeof(int));
+	funcblock.m_upvals = nl_list_new(NULL, listlen, sizeof(nl_String_t));
+	for (int i = 0; i < listlen; i++) {
+		int strlen;
+		void *strptr;
+		nl_bs_parse(stream, &strlen, sizeof(int));
+		strptr = nl_bs_rawptr(stream, strlen);
+		nl_String_t str = nl_str_new((char*)strptr, strlen);
+		
+		nl_list_set(&(funcblock.m_upvals), i, &str);
+	}
+	
 #ifdef NL_DEBUG
 	
 	printf("src len: %d, src name: ", funcblock.m_source.m_len);
@@ -271,6 +324,32 @@ nl_LuaFuncBlock_t nl_parsefunc(nl_Bytestream_t *stream) {
 			}
 			printf("\n");
 		}
+	}
+	printf("\n");
+	
+	printf("lines len: %d, lines list: ", funcblock.m_lines.m_size);
+	for (int i = 0; i < funcblock.m_lines.m_size; i++) {
+		printf("%d\n", *((nl_Integer_t*)(nl_list_get(&(funcblock.m_lines), i))));
+	}
+	printf("\n");
+	
+	printf("locals len: %d, locals list: ", funcblock.m_locals.m_size);
+	for (int i = 0; i < funcblock.m_locals.m_size; i++) {
+		nl_LuaLocalVar_t locvar = *((nl_LuaLocalVar_t*)(nl_list_get(&(funcblock.m_locals), i)));
+		for (int j = 0; j < locvar.m_name.m_len; j++) {
+			printf("%c", locvar.m_name.m_data[j]);
+		}
+		printf(" %d %d\n", locvar.m_startpc, locvar.m_endpc);
+	}
+	printf("\n");
+	
+	printf("upvals len: %d, upvals list: ", funcblock.m_upvals.m_size);
+	for (int i = 0; i < funcblock.m_upvals.m_size; i++) {
+		nl_String_t upval = *((nl_String_t*)(nl_list_get(&(funcblock.m_upvals), i)));
+		for (int j = 0; j < upval.m_len; j++) {
+			printf("%c", upval.m_data[j]);
+		}
+		printf("\n");
 	}
 	printf("\n");
 	
