@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #define NANOLUA_IMPL
+#define NL_DEBUG
 #include "nanolua.h"
 
 long read_file(char *file, char **data) {
