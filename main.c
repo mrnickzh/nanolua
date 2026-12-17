@@ -17,7 +17,7 @@ long read_file(char *file, char **data) {
 	fsize = ftell(fp);
 	fseek(fp, 0, SEEK_SET);
 	
-	i_buff = malloc(fsize);                     
+	i_buff = malloc(fsize);
 	
 	if(i_buff == NULL) { return 0; }
 	

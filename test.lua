@@ -1,8 +1,9 @@
-function testfn()
-	a = 10
+local function testfn()
+	local a = 10
 	return a + 20
 end
 
-c = "testConstant"
-b = testfn()
-b = b + 30
+local c = "testConstant"
+local b = testfn()
+local b = b + 30
+return b
